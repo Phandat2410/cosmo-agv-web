@@ -1,7 +1,7 @@
 // ==========================================
 // 1. CẤU HÌNH HỆ THỐNG & RING BUFFER
 // ==========================================
-const MAX_POINTS = 1000; // Giới hạn số điểm giữ trên đồ thị để tránh tràn RAM
+const MAX_POINTS = 1000;
 let serialPort = null;
 let serialReader = null;
 let keepReading = false;
@@ -11,11 +11,91 @@ let simTimer = null;
 let needsChartRender = false;
 let relaySocket = null;
 
+// Lưu dữ liệu telemetry gần nhất để vẽ HUD khi ghi video
+let latestTelemetry = {
+  t: 0, xref: 0, yref: 0, x: 0, y: 0,
+  ex: 0, ey: 0, eth: 0, vc: 0, wc: 0, v: 0, w: 0
+};
+
+// ==========================================
+// 2. CẤU HÌNH CAMERA & HIỆU CHỈNH 4 ĐIỂM GÓC
+// ==========================================
+const STORAGE_KEY_CAM = "cosmo_agv_cam_calib_v1";
+
+let cameraStream = null;
+let isCalibratingOverlay = false;
+let camOpacity = 0.85;
+let pickedMarker = null; // { x, y } điểm người dùng click kiểm tra tọa độ
+
+// Giới hạn hệ tọa độ thực tế (cm) trùng với vùng hoạt động camera
+let camBounds = {
+  xMin: -150,
+  xMax: 150,
+  yMin: -120,
+  yMax: 120
+};
+
+// 4 điểm góc chuẩn hóa [0..1] trên khung hình camera gốc:
+// 0: Top-Left (xMin, yMax)
+// 1: Top-Right (xMax, yMax)
+// 2: Bottom-Right (xMax, yMin)
+// 3: Bottom-Left (xMin, yMin)
+let calibCorners = [
+  { u: 0.08, v: 0.08 },
+  { u: 0.92, v: 0.08 },
+  { u: 0.92, v: 0.92 },
+  { u: 0.08, v: 0.92 }
+];
+
+function loadSavedCalibration() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CAM);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved.bounds) camBounds = { ...camBounds, ...saved.bounds };
+    if (Array.isArray(saved.corners) && saved.corners.length === 4) {
+      calibCorners = saved.corners;
+    }
+  } catch (_) {}
+}
+
+function saveCalibration() {
+  try {
+    localStorage.setItem(STORAGE_KEY_CAM, JSON.stringify({
+      bounds: camBounds,
+      corners: calibCorners
+    }));
+  } catch (_) {}
+}
+
+loadSavedCalibration();
+
+// Các canvas xử lý ảnh camera và ghi video
+const srcVideoCanvas = document.createElement("canvas");
+srcVideoCanvas.width = 640;
+srcVideoCanvas.height = 480;
+const srcVideoCtx = srcVideoCanvas.getContext("2d", { willReadFrequently: true });
+
+const dstWarpCanvas = document.createElement("canvas");
+dstWarpCanvas.width = 480;
+dstWarpCanvas.height = 360;
+const dstWarpCtx = dstWarpCanvas.getContext("2d");
+
+const recordCanvas = document.createElement("canvas");
+recordCanvas.width = 960;
+recordCanvas.height = 720;
+const recordCtx = recordCanvas.getContext("2d");
+
+let mediaRecorder = null;
+let recordedChunks = [];
+let recStartTime = 0;
+let recTimerInterval = null;
+
 // Tạo mã phiên độc lập ngẫu nhiên (vd: cosmo-7hpfez)
 const sessionId = "cosmo-" + Math.random().toString(36).substring(2, 8);
 
 // ==========================================
-// 2. KHỞI TẠO 4 ĐỒ THỊ CHART.JS
+// 3. KHỞI TẠO 4 ĐỒ THỊ CHART.JS
 // ==========================================
 const baseLineOptions = (yLabel) => ({
   responsive: true,
@@ -36,9 +116,37 @@ const baseLineOptions = (yLabel) => ({
   }
 });
 
+// Plugin đồng bộ vị trí canvas camera trùng khít vùng vẽ chartArea
+const cameraAlignPlugin = {
+  id: "cameraAlignPlugin",
+  afterDraw(chart) {
+    const area = chart.chartArea;
+    if (!area) return;
+    const w = Math.max(0, area.right - area.left);
+    const h = Math.max(0, area.bottom - area.top);
+
+    const camCanvas = document.getElementById("cameraOverlayCanvas");
+    const calibCanvas = document.getElementById("calibrationCanvas");
+
+    [camCanvas, calibCanvas].forEach(el => {
+      if (!el) return;
+      el.style.left = `${area.left}px`;
+      el.style.top = `${area.top}px`;
+      el.style.width = `${w}px`;
+      el.style.height = `${h}px`;
+    });
+
+    if (calibCanvas && (calibCanvas.width !== Math.round(w) || calibCanvas.height !== Math.round(h))) {
+      calibCanvas.width = Math.max(1, Math.round(w));
+      calibCanvas.height = Math.max(1, Math.round(h));
+    }
+  }
+};
+
 // Đồ thị 1: Quỹ đạo bám (Scatter X-Y)
 const chartTrajectory = new Chart(document.getElementById("chartTrajectory"), {
   type: "scatter",
+  plugins: [cameraAlignPlugin],
   data: {
     datasets: [
       {
@@ -47,7 +155,7 @@ const chartTrajectory = new Chart(document.getElementById("chartTrajectory"), {
         borderColor: "#2563eb",
         backgroundColor: "#2563eb",
         showLine: true,
-        borderWidth: 2,
+        borderWidth: 2.2,
         pointRadius: 0
       },
       {
@@ -56,8 +164,27 @@ const chartTrajectory = new Chart(document.getElementById("chartTrajectory"), {
         borderColor: "#ef4444",
         backgroundColor: "#ef4444",
         showLine: true,
-        borderWidth: 2,
+        borderWidth: 2.2,
         pointRadius: 0
+      },
+      {
+        label: "Vị trí hiện tại",
+        data: [],
+        borderColor: "#ffffff",
+        backgroundColor: "#10b981",
+        showLine: false,
+        borderWidth: 2,
+        pointRadius: 5
+      },
+      {
+        label: "Điểm chọn",
+        data: [],
+        borderColor: "#f59e0b",
+        backgroundColor: "#f59e0b",
+        pointStyle: "crossRot",
+        showLine: false,
+        borderWidth: 2.5,
+        pointRadius: 7
       }
     ]
   },
@@ -66,8 +193,18 @@ const chartTrajectory = new Chart(document.getElementById("chartTrajectory"), {
     maintainAspectRatio: false,
     animation: false,
     scales: {
-      x: { title: { display: true, text: "X (cm)", font: { size: 11 } }, suggestedMin: -150, suggestedMax: 150 },
-      y: { title: { display: true, text: "Y (cm)", font: { size: 11 } }, suggestedMin: -120, suggestedMax: 120 }
+      x: {
+        title: { display: true, text: "X (cm)", font: { size: 11 } },
+        min: camBounds.xMin,
+        max: camBounds.xMax,
+        grid: { color: "rgba(148, 163, 184, 0.25)" }
+      },
+      y: {
+        title: { display: true, text: "Y (cm)", font: { size: 11 } },
+        min: camBounds.yMin,
+        max: camBounds.yMax,
+        grid: { color: "rgba(148, 163, 184, 0.25)" }
+      }
     },
     plugins: {
       legend: { position: "top", labels: { boxWidth: 14, font: { size: 11 } } }
@@ -117,11 +254,14 @@ const chartRealVel = new Chart(document.getElementById("chartRealVel"), {
 
 // Đẩy 1 mẫu dữ liệu mới vào Ring Buffer
 function pushTelemetryPoint(d) {
+  latestTelemetry = d;
+
   // 1. Quỹ đạo
   const refArr = chartTrajectory.data.datasets[0].data;
   const trkArr = chartTrajectory.data.datasets[1].data;
   refArr.push({ x: d.xref, y: d.yref });
   trkArr.push({ x: d.x, y: d.y });
+  chartTrajectory.data.datasets[2].data = [{ x: d.x, y: d.y }];
   if (refArr.length > MAX_POINTS) { refArr.shift(); trkArr.shift(); }
 
   // 2. Sai số
@@ -161,7 +301,6 @@ function pushTelemetryPoint(d) {
   needsChartRender = true;
 }
 
-// Vòng lặp vẽ lại đồ thị giới hạn tối đa ~25 FPS để giữ mượt UI
 setInterval(() => {
   if (!needsChartRender) return;
   chartTrajectory.update("none");
@@ -172,7 +311,9 @@ setInterval(() => {
 }, 40);
 
 function resetAllCharts() {
-  chartTrajectory.data.datasets.forEach(ds => ds.data = []);
+  chartTrajectory.data.datasets[0].data = [];
+  chartTrajectory.data.datasets[1].data = [];
+  chartTrajectory.data.datasets[2].data = [];
   [chartErrors, chartDesiredVel, chartRealVel].forEach(c => {
     c.data.labels = [];
     c.data.datasets.forEach(ds => ds.data = []);
@@ -181,7 +322,573 @@ function resetAllCharts() {
 }
 
 // ==========================================
-// 3. QUẢN LÝ WEB SERIAL API (CỔNG COM)
+// 4. THUẬT TOÁN BIẾN ĐỔI PHỐI CẢNH (HOMOGRAPHY) & CAMERA
+// ==========================================
+// Giải hệ tuyến tính 8x8 tìm ma trận biến đổi từ hình chữ nhật đích (W x H) sang 4 điểm góc camera
+function computeRectToQuadHomography(W, H, quad) {
+  const pts = [
+    { x: 0, y: 0, u: quad[0].u, v: quad[0].v },
+    { x: W, y: 0, u: quad[1].u, v: quad[1].v },
+    { x: W, y: H, u: quad[2].u, v: quad[2].v },
+    { x: 0, y: H, u: quad[3].u, v: quad[3].v }
+  ];
+
+  const A = [];
+  const B = [];
+  for (const p of pts) {
+    A.push([p.x, p.y, 1, 0, 0, 0, -p.u * p.x, -p.u * p.y]);
+    B.push(p.u);
+    A.push([0, 0, 0, p.x, p.y, 1, -p.v * p.x, -p.v * p.y]);
+    B.push(p.v);
+  }
+
+  // Khử Gauss với chọn phần tử trụ từng phần
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let maxRow = i;
+    for (let k = i + 1; k < n; k++) {
+      if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+    }
+    [A[i], A[maxRow]] = [A[maxRow], A[i]];
+    [B[i], B[maxRow]] = [B[maxRow], B[i]];
+
+    const pivot = A[i][i] || 1e-12;
+    for (let j = i; j < n; j++) A[i][j] /= pivot;
+    B[i] /= pivot;
+
+    for (let k = 0; k < n; k++) {
+      if (k === i) continue;
+      const factor = A[k][i];
+      for (let j = i; j < n; j++) A[k][j] -= factor * A[i][j];
+      B[k] -= factor * B[i];
+    }
+  }
+
+  return [B[0], B[1], B[2], B[3], B[4], B[5], B[6], B[7], 1];
+}
+
+// Kéo giãn vùng tứ giác đã chọn trên camera để lấp đầy chuẩn xác khung đồ thị quỹ đạo
+function renderWarpedCameraFrame(videoEl) {
+  const srcW = srcVideoCanvas.width;
+  const srcH = srcVideoCanvas.height;
+  srcVideoCtx.drawImage(videoEl, 0, 0, srcW, srcH);
+
+  const dstW = dstWarpCanvas.width;
+  const dstH = dstWarpCanvas.height;
+
+  // Nếu đang ở chế độ hiệu chỉnh trực tiếp trên Trang chủ, hiển thị ảnh gốc để dễ kéo 4 góc
+  if (isCalibratingOverlay) {
+    dstWarpCtx.drawImage(srcVideoCanvas, 0, 0, dstW, dstH);
+    return;
+  }
+
+  const H = computeRectToQuadHomography(dstW, dstH, calibCorners);
+  const srcImg = srcVideoCtx.getImageData(0, 0, srcW, srcH);
+  const src32 = new Uint32Array(srcImg.data.buffer);
+
+  const dstImg = dstWarpCtx.createImageData(dstW, dstH);
+  const dst32 = new Uint32Array(dstImg.data.buffer);
+
+  const h0 = H[0] * srcW, h1 = H[1] * srcW, h2 = H[2] * srcW;
+  const h3 = H[3] * srcH, h4 = H[4] * srcH, h5 = H[5] * srcH;
+  const h6 = H[6], h7 = H[7], h8 = H[8];
+
+  for (let y = 0; y < dstH; y++) {
+    let numU = h1 * y + h2;
+    let numV = h4 * y + h5;
+    let den = h7 * y + h8;
+    const rowOffset = y * dstW;
+
+    for (let x = 0; x < dstW; x++) {
+      const invDen = 1.0 / (den || 1e-9);
+      const sx = (numU * invDen) | 0;
+      const sy = (numV * invDen) | 0;
+
+      if (sx >= 0 && sx < srcW && sy >= 0 && sy < srcH) {
+        dst32[rowOffset + x] = src32[sy * srcW + sx];
+      } else {
+        dst32[rowOffset + x] = 0xff1e293b;
+      }
+
+      numU += h0;
+      numV += h3;
+      den += h6;
+    }
+  }
+
+  dstWarpCtx.putImageData(dstImg, 0, 0);
+}
+
+// Vẽ khung 4 điểm góc lên canvas hiệu chỉnh (dùng chung cho Trang chủ & Cài đặt)
+function drawCalibrationOverlay(canvasEl, drawVideoBg) {
+  if (!canvasEl) return;
+  const ctx = canvasEl.getContext("2d");
+  const w = canvasEl.width;
+  const h = canvasEl.height;
+  if (w <= 1 || h <= 1) return;
+
+  ctx.clearRect(0, 0, w, h);
+
+  if (drawVideoBg) {
+    if (cameraStream) {
+      ctx.drawImage(srcVideoCanvas, 0, 0, w, h);
+    } else {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Bật Camera để xem trước và kéo 4 góc vùng hoạt động", w / 2, h / 2);
+    }
+  }
+
+  const pts = calibCorners.map(c => ({ x: c.u * w, y: c.v * h }));
+
+  // Vẽ vùng đa giác hoạt động
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(16, 185, 129, 0.16)";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#10b981";
+  ctx.stroke();
+
+  // Vẽ lưới chia đôi tâm chữ thập để dễ căn tâm quỹ đạo (0,0)
+  const midTop = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+  const midBot = { x: (pts[3].x + pts[2].x) / 2, y: (pts[3].y + pts[2].y) / 2 };
+  const midLeft = { x: (pts[0].x + pts[3].x) / 2, y: (pts[0].y + pts[3].y) / 2 };
+  const midRight = { x: (pts[1].x + pts[2].x) / 2, y: (pts[1].y + pts[2].y) / 2 };
+
+  ctx.beginPath();
+  ctx.setLineDash([5, 5]);
+  ctx.moveTo(midTop.x, midTop.y);
+  ctx.lineTo(midBot.x, midBot.y);
+  ctx.moveTo(midLeft.x, midLeft.y);
+  ctx.lineTo(midRight.x, midRight.y);
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Vẽ 4 nút kéo góc kèm nhãn tọa độ thực tế
+  const labels = [
+    `1 (${camBounds.xMin},${camBounds.yMax})`,
+    `2 (${camBounds.xMax},${camBounds.yMax})`,
+    `3 (${camBounds.xMax},${camBounds.yMin})`,
+    `4 (${camBounds.xMin},${camBounds.yMin})`
+  ];
+
+  pts.forEach((p, idx) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = idx === 0 ? "#ef4444" : "#3b82f6";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
+    ctx.font = "bold 11px monospace";
+    const textW = ctx.measureText(labels[idx]).width;
+    const labelX = Math.min(Math.max(6, p.x - textW / 2), w - textW - 10);
+    const labelY = p.y > 26 ? p.y - 14 : p.y + 24;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(labelX - 4, labelY - 11, textW + 8, 15);
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "left";
+    ctx.fillText(labels[idx], labelX, labelY);
+  });
+  ctx.restore();
+}
+
+// Gắn sự kiện kéo-thả 4 điểm góc trên bất kỳ canvas hiệu chỉnh nào
+function attachCornerDragHandlers(canvasEl) {
+  let draggingIdx = -1;
+
+  const getNormPos = (e) => {
+    const rect = canvasEl.getBoundingClientRect();
+    const u = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const v = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    return { u, v };
+  };
+
+  canvasEl.addEventListener("pointerdown", (e) => {
+    const { u, v } = getNormPos(e);
+    let minDist = 0.08;
+    draggingIdx = -1;
+    calibCorners.forEach((c, idx) => {
+      const d = Math.hypot(c.u - u, c.v - v);
+      if (d < minDist) {
+        minDist = d;
+        draggingIdx = idx;
+      }
+    });
+    if (draggingIdx !== -1) {
+      canvasEl.setPointerCapture(e.pointerId);
+    }
+  });
+
+  canvasEl.addEventListener("pointermove", (e) => {
+    if (draggingIdx === -1) return;
+    const { u, v } = getNormPos(e);
+    calibCorners[draggingIdx] = { u, v };
+    updateCalibReadout();
+  });
+
+  const stopDrag = () => {
+    if (draggingIdx !== -1) {
+      draggingIdx = -1;
+      saveCalibration();
+    }
+  };
+
+  canvasEl.addEventListener("pointerup", stopDrag);
+  canvasEl.addEventListener("pointercancel", stopDrag);
+}
+
+function updateCalibReadout() {
+  const el = document.getElementById("calibCornerReadout");
+  if (!el) return;
+  const fmt = (c) => `(${Math.round(c.u * 100)}%,${Math.round(c.v * 100)}%)`;
+  el.textContent = `1:${fmt(calibCorners[0])} 2:${fmt(calibCorners[1])} 3:${fmt(calibCorners[2])} 4:${fmt(calibCorners[3])}`;
+}
+
+// Vòng lặp kết xuất Camera + Ghi hình 30 FPS
+function cameraRenderLoop() {
+  const videoEl = document.getElementById("cameraVideo");
+  const overlayCanvas = document.getElementById("cameraOverlayCanvas");
+  const homeCalibCanvas = document.getElementById("calibrationCanvas");
+  const settingsCalibCanvas = document.getElementById("settingsCalibCanvas");
+
+  if (cameraStream && videoEl && videoEl.readyState >= 2) {
+    renderWarpedCameraFrame(videoEl);
+
+    // Đẩy khung hình ra canvas nền của đồ thị Quỹ đạo bám
+    if (overlayCanvas) {
+      if (overlayCanvas.width !== dstWarpCanvas.width || overlayCanvas.height !== dstWarpCanvas.height) {
+        overlayCanvas.width = dstWarpCanvas.width;
+        overlayCanvas.height = dstWarpCanvas.height;
+      }
+      const oCtx = overlayCanvas.getContext("2d");
+      oCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      oCtx.globalAlpha = camOpacity;
+      oCtx.drawImage(dstWarpCanvas, 0, 0);
+      oCtx.globalAlpha = 1.0;
+    }
+
+    // Nếu đang ghi video (khi đã bấm START), tổng hợp khung hình vào recordCanvas
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      renderRecordingFrame();
+    }
+  }
+
+  if (isCalibratingOverlay && homeCalibCanvas) {
+    drawCalibrationOverlay(homeCalibCanvas, false);
+  }
+
+  if (settingsCalibCanvas) {
+    drawCalibrationOverlay(settingsCalibCanvas, true);
+  }
+
+  requestAnimationFrame(cameraRenderLoop);
+}
+
+// Tổng hợp video đầu ra: Camera đã hiệu chỉnh + Quỹ đạo bám thực tế + HUD thông số
+function renderRecordingFrame() {
+  const W = recordCanvas.width;
+  const H = recordCanvas.height;
+  recordCtx.fillStyle = "#0f172a";
+  recordCtx.fillRect(0, 0, W, H);
+
+  // 1. Vẽ ảnh camera đã biến đổi khớp trục tọa độ
+  recordCtx.drawImage(dstWarpCanvas, 0, 0, W, H);
+
+  const includeOverlay = document.getElementById("chkRecordOverlay").checked;
+  if (!includeOverlay) return;
+
+  const spanX = (camBounds.xMax - camBounds.xMin) || 1;
+  const spanY = (camBounds.yMax - camBounds.yMin) || 1;
+  const toPx = (x, y) => ({
+    px: ((x - camBounds.xMin) / spanX) * W,
+    py: H - ((y - camBounds.yMin) / spanY) * H
+  });
+
+  // 2. Vẽ trục tọa độ 0 (nếu nằm trong khung)
+  const origin = toPx(0, 0);
+  recordCtx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+  recordCtx.lineWidth = 1;
+  recordCtx.setLineDash([6, 6]);
+  recordCtx.beginPath();
+  recordCtx.moveTo(0, origin.py);
+  recordCtx.lineTo(W, origin.py);
+  recordCtx.moveTo(origin.px, 0);
+  recordCtx.lineTo(origin.px, H);
+  recordCtx.stroke();
+  recordCtx.setLineDash([]);
+
+  // 3. Vẽ đường Reference (xanh dương) và Tracking thực tế từ máy gửi (đỏ)
+  const drawPath = (pts, color, width) => {
+    if (!pts || pts.length < 2) return;
+    recordCtx.beginPath();
+    const p0 = toPx(pts[0].x, pts[0].y);
+    recordCtx.moveTo(p0.px, p0.py);
+    for (let i = 1; i < pts.length; i++) {
+      const p = toPx(pts[i].x, pts[i].y);
+      recordCtx.lineTo(p.px, p.py);
+    }
+    recordCtx.strokeStyle = color;
+    recordCtx.lineWidth = width;
+    recordCtx.stroke();
+  };
+
+  drawPath(chartTrajectory.data.datasets[0].data, "#3b82f6", 3);
+  drawPath(chartTrajectory.data.datasets[1].data, "#ef4444", 3);
+
+  // Vẽ chấm vị trí hiện tại của xe
+  const curPt = toPx(latestTelemetry.x, latestTelemetry.y);
+  recordCtx.beginPath();
+  recordCtx.arc(curPt.px, curPt.py, 7, 0, Math.PI * 2);
+  recordCtx.fillStyle = "#10b981";
+  recordCtx.fill();
+  recordCtx.lineWidth = 2;
+  recordCtx.strokeStyle = "#ffffff";
+  recordCtx.stroke();
+
+  // 4. Vẽ thanh thông số HUD ở góc trên video
+  recordCtx.fillStyle = "rgba(15, 23, 42, 0.78)";
+  recordCtx.fillRect(0, 0, W, 38);
+  recordCtx.fillStyle = "#f8fafc";
+  recordCtx.font = "bold 15px monospace";
+  recordCtx.textAlign = "left";
+  const d = latestTelemetry;
+  const hudText = `COSMO AGV | t=${d.t.toFixed(1)}s | X=${d.x.toFixed(1)}cm Y=${d.y.toFixed(1)}cm | ex=${d.ex.toFixed(1)} ey=${d.ey.toFixed(1)} | v=${d.v.toFixed(2)}m/s w=${d.w.toFixed(2)}rad/s`;
+  recordCtx.fillText(hudText, 14, 24);
+}
+
+// ==========================================
+// 5. QUẢN LÝ THIẾT BỊ CAMERA & LƯU VIDEO KHI BẤM START
+// ==========================================
+async function refreshCameraDevices() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoInputs = devices.filter(d => d.kind === "videoinput");
+    const select = document.getElementById("cameraDeviceSelect");
+    const prevVal = select.value;
+    select.innerHTML = "";
+
+    if (videoInputs.length === 0) {
+      select.innerHTML = '<option value="">-- Không tìm thấy Camera --</option>';
+      return;
+    }
+
+    videoInputs.forEach((dev, idx) => {
+      const opt = document.createElement("option");
+      opt.value = dev.deviceId;
+      opt.textContent = dev.label || `Camera #${idx + 1}`;
+      select.appendChild(opt);
+    });
+
+    if (prevVal) select.value = prevVal;
+  } catch (_) {}
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    appendLog("[ERR] Trình duyệt không hỗ trợ truy cập Camera.");
+    return;
+  }
+
+  try {
+    const deviceId = document.getElementById("cameraDeviceSelect").value;
+    const constraints = {
+      video: deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    };
+
+    cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+    const videoEl = document.getElementById("cameraVideo");
+    videoEl.srcObject = cameraStream;
+    await videoEl.play();
+
+    await refreshCameraDevices();
+
+    // Hiển thị lớp phủ camera lên khung Quỹ đạo bám
+    document.getElementById("cameraOverlayCanvas").classList.remove("hidden");
+    document.getElementById("btnCalibrateOverlay").classList.remove("hidden");
+
+    const camBadge = document.getElementById("camStatusBadge");
+    camBadge.textContent = "Camera đang hoạt động";
+    camBadge.classList.add("connected");
+
+    const btnCam = document.getElementById("btnToggleCamera");
+    btnCam.textContent = "Tắt Camera";
+    btnCam.classList.replace("btn-primary", "btn-stop");
+
+    chartTrajectory.update("none");
+    appendLog("[CAM] Đã kết nối camera máy tính và đồng bộ khung quỹ đạo bám.");
+  } catch (err) {
+    appendLog(`[ERR] Không thể mở camera: ${err.message}`);
+  }
+}
+
+function stopCamera() {
+  stopVideoRecording(true);
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+
+  setCalibrateOverlayMode(false);
+  document.getElementById("cameraOverlayCanvas").classList.add("hidden");
+  document.getElementById("btnCalibrateOverlay").classList.add("hidden");
+
+  const camBadge = document.getElementById("camStatusBadge");
+  camBadge.textContent = "Chưa bật Camera";
+  camBadge.classList.remove("connected");
+
+  const btnCam = document.getElementById("btnToggleCamera");
+  btnCam.textContent = "Bật Camera";
+  btnCam.classList.replace("btn-stop", "btn-primary");
+  appendLog("[CAM] Đã ngắt kết nối camera.");
+}
+
+function setCalibrateOverlayMode(active) {
+  isCalibratingOverlay = active;
+  const calibCanvas = document.getElementById("calibrationCanvas");
+  const hint = document.getElementById("calibHint");
+  const btnStartCal = document.getElementById("btnCalibrateOverlay");
+  const btnDoneCal = document.getElementById("btnDoneCalibrate");
+
+  if (active) {
+    calibCanvas.classList.remove("hidden");
+    hint.classList.remove("hidden");
+    btnStartCal.classList.add("hidden");
+    btnDoneCal.classList.remove("hidden");
+    chartTrajectory.update("none");
+  } else {
+    calibCanvas.classList.add("hidden");
+    hint.classList.add("hidden");
+    if (cameraStream) btnStartCal.classList.remove("hidden");
+    btnDoneCal.classList.add("hidden");
+    saveCalibration();
+  }
+}
+
+function applyCameraBoundsFromInputs() {
+  const xMin = parseFloat(document.getElementById("camXMin").value);
+  const xMax = parseFloat(document.getElementById("camXMax").value);
+  const yMin = parseFloat(document.getElementById("camYMin").value);
+  const yMax = parseFloat(document.getElementById("camYMax").value);
+
+  if (Number.isNaN(xMin) || Number.isNaN(xMax) || Number.isNaN(yMin) || Number.isNaN(yMax)) return;
+  if (xMax <= xMin || yMax <= yMin) {
+    appendLog("[WARN] Giá trị Xmax phải lớn hơn Xmin và Ymax phải lớn hơn Ymin.");
+    return;
+  }
+
+  camBounds = { xMin, xMax, yMin, yMax };
+  chartTrajectory.options.scales.x.min = xMin;
+  chartTrajectory.options.scales.x.max = xMax;
+  chartTrajectory.options.scales.y.min = yMin;
+  chartTrajectory.options.scales.y.max = yMax;
+  chartTrajectory.update("none");
+  saveCalibration();
+  appendLog(`[CAM] Đã cập nhật hệ tọa độ khung quỹ đạo: X=[${xMin}, ${xMax}] cm, Y=[${yMin}, ${yMax}] cm.`);
+}
+
+// Bắt đầu quay video tự động khi bấm nút START
+function startVideoRecording() {
+  if (!cameraStream) {
+    appendLog("[INFO] Camera chưa bật — chỉ gửi lệnh START mà không ghi hình.");
+    return;
+  }
+  if (mediaRecorder && mediaRecorder.state === "recording") return;
+
+  try {
+    recordedChunks = [];
+    renderRecordingFrame(); // Vẽ khung đầu tiên trước khi lấy stream
+    const stream = recordCanvas.captureStream(30);
+
+    const mimeCandidates = [
+      "video/mp4;codecs=avc1",
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm"
+    ];
+    const selectedMime = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
+
+    mediaRecorder = selectedMime
+      ? new MediaRecorder(stream, { mimeType: selectedMime, videoBitsPerSecond: 4000000 })
+      : new MediaRecorder(stream);
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = () => {
+      if (recordedChunks.length === 0) return;
+      const blobType = mediaRecorder.mimeType || "video/webm";
+      const ext = blobType.includes("mp4") ? "mp4" : "webm";
+      const blob = new Blob(recordedChunks, { type: blobType });
+      const url = URL.createObjectURL(blob);
+
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const filename = `COSMO_AGV_${stamp}.${ext}`;
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      appendLog(`[REC] Đã lưu video vận hành: ${filename}`);
+      recordedChunks = [];
+    };
+
+    mediaRecorder.start(500);
+    recStartTime = Date.now();
+    const recBadge = document.getElementById("recStatusBadge");
+    const recTimer = document.getElementById("recTimerText");
+    recBadge.classList.remove("hidden");
+    recTimer.textContent = "REC 00:00";
+
+    clearInterval(recTimerInterval);
+    recTimerInterval = setInterval(() => {
+      const sec = Math.floor((Date.now() - recStartTime) / 1000);
+      const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+      const ss = String(sec % 60).padStart(2, "0");
+      recTimer.textContent = `REC ${mm}:${ss}`;
+    }, 500);
+
+    appendLog("[REC] Bắt đầu ghi video quỹ đạo thực tế...");
+  } catch (err) {
+    appendLog(`[ERR] Không thể ghi video: ${err.message}`);
+  }
+}
+
+function stopVideoRecording(silent = false) {
+  clearInterval(recTimerInterval);
+  document.getElementById("recStatusBadge").classList.add("hidden");
+
+  if (mediaRecorder && mediaRecorder.state === "recording") {
+    mediaRecorder.stop();
+  } else if (!silent) {
+    // Không có phiên ghi nào đang chạy
+  }
+}
+
+// ==========================================
+// 6. QUẢN LÝ WEB SERIAL API (CỔNG COM)
 // ==========================================
 function appendLog(msg) {
   const box = document.getElementById("serialConsole");
@@ -236,7 +943,7 @@ async function readSerialLoop() {
       if (value) {
         lineBuffer += value;
         const lines = lineBuffer.split("\n");
-        lineBuffer = lines.pop(); // Giữ lại phần chưa kết thúc dòng
+        lineBuffer = lines.pop();
         for (const rawLine of lines) {
           parseTelemetryLine(rawLine.trim());
         }
@@ -249,7 +956,6 @@ async function readSerialLoop() {
   }
 }
 
-// Phân tích chuỗi CSV từ MCU: t,xref,yref,x,y,ex,ey,eth,vc,wc,v,w
 function parseTelemetryLine(line) {
   if (!line) return;
   const parts = line.split(",").map(Number);
@@ -301,7 +1007,7 @@ function updateConnectionUI(connected, baudRate = 115200) {
 }
 
 // ==========================================
-// 4. BỘ MÔ PHỎNG QUỸ ĐẠO (KIỂM THỬ OFFLINE)
+// 7. BỘ MÔ PHỎNG QUỸ ĐẠO (KIỂM THỬ OFFLINE)
 // ==========================================
 function toggleSimulation() {
   const btn = document.getElementById("btnToggleSim");
@@ -318,8 +1024,8 @@ function toggleSimulation() {
   appendLog("[SIM] Bắt đầu mô phỏng bám quỹ đạo tròn R=100cm...");
 
   let t = 0;
-  const R = 100; // cm
-  const wRef = 0.06; // rad/s
+  const R = 100;
+  const wRef = 0.06;
   let x = 0, y = 0;
 
   simTimer = setInterval(() => {
@@ -328,7 +1034,6 @@ function toggleSimulation() {
     const xref = R * Math.cos(angle);
     const yref = R * Math.sin(angle);
 
-    // Giả lập hội tụ từ tâm (0,0) ra quỹ đạo tròn trong ~20s đầu
     const alpha = Math.min(1, t / 22);
     x = xref * alpha;
     y = yref * alpha;
@@ -351,7 +1056,7 @@ function toggleSimulation() {
 }
 
 // ==========================================
-// 5. KẾT NỐI WEBSOCKET NHẬN LỆNH TỪ ĐIỆN THOẠI
+// 8. KẾT NỐI WEBSOCKET NHẬN LỆNH TỪ ĐIỆN THOẠI
 // ==========================================
 function initPhoneWebSocket() {
   try {
@@ -379,8 +1084,6 @@ function initPhoneWebSocket() {
 
         if (msg.type === "joy") {
           joyBadge.textContent = `v: ${msg.v.toFixed(2)} m/s | w: ${msg.w.toFixed(2)} rad/s`;
-
-          // Chỉ gửi lệnh lái xuống vi điều khiển khi đang ở tab Thủ công (MANUAL)
           if (currentMode === "MANUAL") {
             sendSerialCommand({
               mode: "MANUAL",
@@ -391,6 +1094,7 @@ function initPhoneWebSocket() {
         }
 
         if (msg.type === "estop") {
+          stopVideoRecording();
           sendSerialCommand({ cmd: "STOP" });
         }
       } catch (_) {}
@@ -405,12 +1109,54 @@ function initPhoneWebSocket() {
 }
 
 // ==========================================
-// 6. GẮN SỰ KIỆN GIAO DIỆN & TẠO QR
+// 9. GẮN SỰ KIỆN GIAO DIỆN & KHỞI CHẠY
 // ==========================================
 document.addEventListener("DOMContentLoaded", () => {
   if (!("serial" in navigator)) {
     document.getElementById("serialWarning").classList.remove("hidden");
   }
+
+  // Đồng bộ giá trị bounds đã lưu vào ô nhập
+  document.getElementById("camXMin").value = camBounds.xMin;
+  document.getElementById("camXMax").value = camBounds.xMax;
+  document.getElementById("camYMin").value = camBounds.yMin;
+  document.getElementById("camYMax").value = camBounds.yMax;
+  updateCalibReadout();
+
+  // Kích thước canvas xem trước trong Cài đặt
+  const settingsCanvas = document.getElementById("settingsCalibCanvas");
+  settingsCanvas.width = 640;
+  settingsCanvas.height = 480;
+  attachCornerDragHandlers(settingsCanvas);
+  attachCornerDragHandlers(document.getElementById("calibrationCanvas"));
+
+  // Click lên khung đồ thị quỹ đạo để bắt điểm tọa độ thực tế (cm)
+  const trajCanvas = document.getElementById("chartTrajectory");
+  trajCanvas.addEventListener("click", (e) => {
+    if (isCalibratingOverlay) return;
+    const area = chartTrajectory.chartArea;
+    if (!area) return;
+
+    const rect = trajCanvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    if (px < area.left || px > area.right || py < area.top || py > area.bottom) return;
+
+    const normX = (px - area.left) / (area.right - area.left);
+    const normY = (py - area.top) / (area.bottom - area.top);
+
+    const realX = camBounds.xMin + normX * (camBounds.xMax - camBounds.xMin);
+    const realY = camBounds.yMax - normY * (camBounds.yMax - camBounds.yMin);
+
+    pickedMarker = { x: realX, y: realY };
+    chartTrajectory.data.datasets[3].data = [pickedMarker];
+    chartTrajectory.update("none");
+
+    const badge = document.getElementById("pickedPointReadout");
+    badge.textContent = `Điểm chọn: X=${realX.toFixed(1)} cm, Y=${realY.toFixed(1)} cm`;
+    badge.classList.remove("hidden");
+  });
 
   // Tạo QR code trỏ tới trang joystick kèm mã phiên
   document.getElementById("sessionCodeText").textContent = sessionId;
@@ -429,14 +1175,29 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelectorAll(".tab-btn, .view-section").forEach(el => el.classList.remove("active"));
       btn.classList.add("active");
       document.getElementById(btn.dataset.target).classList.add("active");
+      if (btn.dataset.target === "view-home") {
+        chartTrajectory.update("none");
+      }
     });
   });
 
   // Nút START / STOP / RESET trên thanh điều hướng
-  document.getElementById("btnStart").addEventListener("click", () => sendSerialCommand({ cmd: "START" }));
-  document.getElementById("btnStop").addEventListener("click", () => sendSerialCommand({ cmd: "STOP" }));
+  document.getElementById("btnStart").addEventListener("click", () => {
+    sendSerialCommand({ cmd: "START" });
+    startVideoRecording();
+  });
+
+  document.getElementById("btnStop").addEventListener("click", () => {
+    sendSerialCommand({ cmd: "STOP" });
+    stopVideoRecording();
+  });
+
   document.getElementById("btnReset").addEventListener("click", () => {
+    stopVideoRecording();
     resetAllCharts();
+    pickedMarker = null;
+    chartTrajectory.data.datasets[3].data = [];
+    document.getElementById("pickedPointReadout").classList.add("hidden");
     sendSerialCommand({ cmd: "RESET" });
   });
 
@@ -447,6 +1208,55 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnToggleSim").addEventListener("click", toggleSimulation);
   document.getElementById("btnClearLog").addEventListener("click", () => {
     document.getElementById("serialConsole").textContent = "";
+  });
+
+  // Điều khiển Camera & Bắt điểm vùng hoạt động
+  document.getElementById("btnToggleCamera").addEventListener("click", () => {
+    cameraStream ? stopCamera() : startCamera();
+  });
+
+  document.getElementById("cameraDeviceSelect").addEventListener("change", () => {
+    if (cameraStream) {
+      stopCamera();
+      startCamera();
+    }
+  });
+
+  document.getElementById("camOpacitySlider").addEventListener("input", (e) => {
+    const val = parseInt(e.target.value, 10);
+    camOpacity = val / 100;
+    document.getElementById("camOpacityVal").textContent = `${val}%`;
+  });
+
+  document.getElementById("btnApplyCamBounds").addEventListener("click", applyCameraBoundsFromInputs);
+
+  document.getElementById("btnResetCalib").addEventListener("click", () => {
+    calibCorners = [
+      { u: 0.08, v: 0.08 },
+      { u: 0.92, v: 0.08 },
+      { u: 0.92, v: 0.92 },
+      { u: 0.08, v: 0.92 }
+    ];
+    updateCalibReadout();
+    saveCalibration();
+    appendLog("[CAM] Đã đặt lại 4 điểm góc về mặc định.");
+  });
+
+  document.getElementById("btnCalibrateOverlay").addEventListener("click", () => {
+    setCalibrateOverlayMode(true);
+  });
+
+  document.getElementById("btnDoneCalibrate").addEventListener("click", () => {
+    setCalibrateOverlayMode(false);
+    appendLog("[CAM] Đã khóa vùng hoạt động camera khớp với quỹ đạo bám.");
+  });
+
+  document.getElementById("btnGoCalibrateHome").addEventListener("click", async () => {
+    if (!cameraStream) await startCamera();
+    document.querySelectorAll(".tab-btn, .view-section").forEach(el => el.classList.remove("active"));
+    document.querySelector('.tab-btn[data-target="view-home"]').classList.add("active");
+    document.getElementById("view-home").classList.add("active");
+    setCalibrateOverlayMode(true);
   });
 
   // Chuyển chế độ Thủ công / Tự động và đồng bộ sang điện thoại
@@ -485,13 +1295,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Tự động cập nhật trạng thái nếu rút cáp USB đột ngột
   if ("serial" in navigator) {
     navigator.serial.addEventListener("disconnect", () => {
       disconnectSerial();
     });
   }
 
-  // Khởi chạy WebSocket kết nối với Cloudflare Worker
+  refreshCameraDevices();
   initPhoneWebSocket();
+  requestAnimationFrame(cameraRenderLoop);
 });
