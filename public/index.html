@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>COSMO AGV - Hệ thống Giám sát & Điều khiển</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Thư viện Chart.js vẽ đồ thị thời gian thực và QRCode.js tạo mã phiên -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
@@ -24,6 +23,10 @@
     </div>
 
     <div class="nav-right">
+      <span class="rec-badge hidden" id="recStatusBadge">
+        <span class="rec-dot"></span>
+        <span id="recTimerText">REC 00:00</span>
+      </span>
       <span class="com-badge" id="comStatusBadge">Chưa kết nối COM</span>
       <div class="action-group">
         <button type="button" class="btn btn-start" id="btnStart">START</button>
@@ -38,17 +41,39 @@
     Trình duyệt hiện tại không hỗ trợ Web Serial API. Vui lòng mở bằng Google Chrome, Microsoft Edge hoặc Cốc Cốc trên máy tính.
   </div>
 
-  <!-- TAB 1: TRANG CHỦ (4 ĐỒ THỊ THỜI GIAN THỰC) -->
+  <!-- TAB 1: TRANG CHỦ (4 ĐỒ THỊ THỜI GIAN THỰC + CAMERA TRÙNG KHUNG QUỸ ĐẠO) -->
   <main id="view-home" class="view-section active">
     <div class="charts-grid">
-      <!-- 1. Quỹ đạo bám -->
-      <section class="card chart-card">
+      <!-- 1. Quỹ đạo bám + Lớp phủ Camera -->
+      <section class="card chart-card" id="trajectoryCard">
         <div class="card-header">
-          <h3>Quỹ đạo bám (Trajectory)</h3>
-          <span class="coord-readout" id="coordReadout">X: 0.0 cm | Y: 0.0 cm</span>
+          <div class="header-title-group">
+            <h3>Quỹ đạo bám (Trajectory)</h3>
+            <button type="button" class="btn-chip hidden" id="btnCalibrateOverlay" title="Kéo 4 điểm góc trên camera để khớp với tọa độ thực tế">
+              Bắt điểm vùng cam
+            </button>
+            <button type="button" class="btn-chip btn-chip-success hidden" id="btnDoneCalibrate">
+              Xong
+            </button>
+          </div>
+          <div class="readout-group">
+            <span class="coord-readout hidden" id="pickedPointReadout">Điểm chọn: --</span>
+            <span class="coord-readout" id="coordReadout">X: 0.0 cm | Y: 0.0 cm</span>
+          </div>
         </div>
-        <div class="canvas-wrapper">
+
+        <div class="canvas-wrapper" id="trajectoryWrapper">
+          <!-- Video gốc ẩn để lấy khung hình -->
+          <video id="cameraVideo" playsinline muted class="hidden"></video>
+          <!-- Canvas hiển thị ảnh camera đã hiệu chỉnh trùng khít vùng đồ thị -->
+          <canvas id="cameraOverlayCanvas" class="camera-layer hidden"></canvas>
+          <!-- Biểu đồ quỹ đạo bám nằm đè đồng trục lên camera -->
           <canvas id="chartTrajectory"></canvas>
+          <!-- Lớp tương tác bắt 4 điểm góc vùng hoạt động camera -->
+          <canvas id="calibrationCanvas" class="calib-layer hidden"></canvas>
+          <div class="calib-hint hidden" id="calibHint">
+            Kéo 4 điểm góc (1→4) trên ảnh camera khớp với 4 góc vùng chạy thực tế của AGV, sau đó nhấn <strong>Xong</strong>.
+          </div>
         </div>
       </section>
 
@@ -113,10 +138,10 @@
 
         <div class="serial-console-wrap">
           <div class="console-header">
-            <span>Nhật ký UART (PC ↔ MCU)</span>
+            <span>Nhật ký UART & Hệ thống</span>
             <button type="button" class="btn-link" id="btnClearLog">Xóa log</button>
           </div>
-          <pre id="serialConsole" class="serial-console">Sẵn sàng kết nối cổng nối tiếp...</pre>
+          <pre id="serialConsole" class="serial-console">Sẵn sàng kết nối cổng nối tiếp và camera...</pre>
         </div>
       </section>
 
@@ -159,6 +184,73 @@
           </div>
 
           <button type="button" class="btn btn-primary full-width" id="btnSendTrajectory">Gửi cấu hình xuống AGV</button>
+        </div>
+      </section>
+
+      <!-- Khung cấu hình Camera máy tính & Hiệu chỉnh vùng hoạt động (chiếm trọn 2 cột) -->
+      <section class="card settings-card settings-full">
+        <div class="card-header">
+          <h3>Camera giám sát & Khớp vùng quỹ đạo thực tế</h3>
+          <span class="com-badge" id="camStatusBadge">Chưa bật Camera</span>
+        </div>
+
+        <div class="camera-settings-grid">
+          <div class="cam-controls-col">
+            <div class="form-row">
+              <label for="cameraDeviceSelect">Chọn Camera:</label>
+              <select id="cameraDeviceSelect" class="input-control flex-1">
+                <option value="">-- Camera mặc định --</option>
+              </select>
+              <button type="button" class="btn btn-primary" id="btnToggleCamera">Bật Camera</button>
+            </div>
+
+            <div class="bounds-grid">
+              <div class="form-group">
+                <label for="camXMin" class="field-label">X trái — X<sub>min</sub> (cm):</label>
+                <input type="number" id="camXMin" class="input-control" value="-150" step="5" />
+              </div>
+              <div class="form-group">
+                <label for="camXMax" class="field-label">X phải — X<sub>max</sub> (cm):</label>
+                <input type="number" id="camXMax" class="input-control" value="150" step="5" />
+              </div>
+              <div class="form-group">
+                <label for="camYMin" class="field-label">Y dưới — Y<sub>min</sub> (cm):</label>
+                <input type="number" id="camYMin" class="input-control" value="-120" step="5" />
+              </div>
+              <div class="form-group">
+                <label for="camYMax" class="field-label">Y trên — Y<sub>max</sub> (cm):</label>
+                <input type="number" id="camYMax" class="input-control" value="120" step="5" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label for="camOpacitySlider">Độ rõ lớp Camera: <strong id="camOpacityVal">85%</strong></label>
+              <input type="range" id="camOpacitySlider" min="20" max="100" value="85" />
+            </div>
+
+            <div class="form-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="chkRecordOverlay" checked />
+                <span>Ghi kèm đường quỹ đạo & thông số thực tế vào video</span>
+              </label>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" class="btn btn-outline" id="btnApplyCamBounds">Áp dụng hệ tọa độ</button>
+              <button type="button" class="btn btn-outline" id="btnResetCalib">Đặt lại 4 góc</button>
+              <button type="button" class="btn btn-start" id="btnGoCalibrateHome">Bắt điểm trên Trang chủ</button>
+            </div>
+          </div>
+
+          <div class="cam-preview-col">
+            <div class="preview-header">
+              <span>Xem trước & Kéo 4 góc vùng hoạt động thực tế</span>
+              <span class="coord-readout" id="calibCornerReadout">1:TL | 2:TR | 3:BR | 4:BL</span>
+            </div>
+            <div class="settings-calib-box" id="settingsCalibBox">
+              <canvas id="settingsCalibCanvas"></canvas>
+            </div>
+          </div>
         </div>
       </section>
     </div>
