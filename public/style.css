@@ -106,6 +106,34 @@ body {
   border-color: #a7f3d0;
 }
 
+/* Recording indicator */
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: ui-monospace, monospace;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
+  animation: pulseRec 1s infinite;
+}
+
+@keyframes pulseRec {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
 /* Buttons */
 .btn {
   border: none;
@@ -128,6 +156,24 @@ body {
   border: 1px solid var(--primary);
 }
 .full-width { width: 100%; margin-top: 12px; padding: 11px; }
+
+.btn-chip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.btn-chip:hover { background: var(--primary-soft); border-color: var(--primary); }
+.btn-chip-success {
+  background: var(--success);
+  color: #fff;
+  border-color: var(--success);
+}
+.btn-chip-success:hover { background: #059669; }
 
 .browser-warning {
   background: #fef2f2;
@@ -174,6 +220,14 @@ body {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.header-title-group, .readout-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .card-header h3 {
@@ -197,18 +251,57 @@ body {
   min-height: 0;
 }
 
+/* Camera & Calibration Layers inside Trajectory Chart */
+.camera-layer {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  border-radius: 4px;
+}
+
+#chartTrajectory {
+  position: relative;
+  z-index: 2;
+}
+
+.calib-layer {
+  position: absolute;
+  z-index: 4;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.calib-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Settings Layout */
 .settings-grid {
-  max-width: 1100px;
+  max-width: 1140px;
   width: 100%;
-  margin: 10px auto;
+  margin: 6px auto 20px auto;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 20px;
+  gap: 18px;
+}
+
+.settings-full {
+  grid-column: 1 / -1;
 }
 
 .settings-card {
-  gap: 16px;
+  gap: 14px;
 }
 
 .form-row {
@@ -218,26 +311,32 @@ body {
   gap: 12px;
 }
 
+.flex-1 { flex: 1; }
+
 .form-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .field-label {
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--text-main);
 }
 
 .input-control {
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   outline: none;
+  width: 100%;
 }
+
+.form-row .input-control { width: auto; }
+.form-row .input-control.flex-1 { width: 100%; }
 
 .input-control:focus {
   border-color: var(--primary);
@@ -246,6 +345,77 @@ body {
 .divider {
   height: 1px;
   background: var(--border-soft);
+}
+
+/* Camera Settings Grid */
+.camera-settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.cam-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bounds-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.bounds-grid .form-group {
+  margin-top: 0;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cam-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.settings-calib-box {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #0f172a;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-soft);
+  overflow: hidden;
+  position: relative;
+}
+
+#settingsCalibCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
 }
 
 /* Mode & Trajectory Switchers */
@@ -342,13 +512,13 @@ body {
   font-size: 0.8rem;
   padding: 12px;
   border-radius: var(--radius-md);
-  height: 170px;
+  height: 165px;
   overflow-y: auto;
   white-space: pre-wrap;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   body { height: auto; overflow: auto; }
-  .charts-grid, .settings-grid { grid-template-columns: 1fr; grid-template-rows: auto; }
+  .charts-grid, .settings-grid, .camera-settings-grid { grid-template-columns: 1fr; grid-template-rows: auto; }
   .canvas-wrapper { height: 280px; }
 }
