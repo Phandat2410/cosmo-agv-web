@@ -38,7 +38,6 @@
       overflow: hidden;
     }
 
-    /* Header trạng thái */
     .top-bar {
       background: var(--card);
       border: 1px solid var(--border);
@@ -83,7 +82,6 @@
       background: currentColor;
     }
 
-    /* Banner cảnh báo chế độ */
     .mode-banner {
       margin-top: 10px;
       padding: 10px 12px;
@@ -99,7 +97,6 @@
 
     .mode-banner.show { display: block; }
 
-    /* Thông số vận tốc trực tiếp */
     .telemetry-strip {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -128,7 +125,6 @@
       color: #38bdf8;
     }
 
-    /* Khu vực Joystick cảm ứng */
     .joystick-stage {
       flex: 1;
       display: flex;
@@ -150,7 +146,6 @@
       justify-content: center;
     }
 
-    /* Trục chữ thập định hướng */
     .joy-base::before, .joy-base::after {
       content: "";
       position: absolute;
@@ -178,7 +173,6 @@
       box-shadow: 0 0 25px rgba(16, 185, 129, 0.65);
     }
 
-    /* Thanh chỉnh giới hạn tốc độ & nút STOP */
     .controls-footer {
       background: var(--card);
       border: 1px solid var(--border);
@@ -265,7 +259,6 @@
   </div>
 
   <script>
-    // 1. Lấy mã phiên từ URL (?session=cosmo-xxxxxx)
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get("session");
     document.getElementById("sessionLabel").textContent = sessionId || "Thiếu mã phiên";
@@ -278,12 +271,11 @@
 
     let ws = null;
     let isLocked = false;
-    let normX = 0; // [-1, 1] trái/phải
-    let normY = 0; // [-1, 1] lùi/tiến
+    let normX = 0;
+    let normY = 0;
     const DEADZONE = 0.08;
-    const MAX_RADIUS = 81; // (240 - 78) / 2
+    const MAX_RADIUS = 81;
 
-    // Cập nhật thanh trượt giới hạn tốc độ
     const maxVSlider = document.getElementById("maxVSlider");
     const maxWSlider = document.getElementById("maxWSlider");
     maxVSlider.addEventListener("input", () => {
@@ -293,7 +285,6 @@
       document.getElementById("maxWLabel").textContent = parseFloat(maxWSlider.value).toFixed(2);
     });
 
-    // 2. Kết nối WebSocket tới Cloudflare Worker
     function connectSocket() {
       if (!sessionId) {
         setConnState(false, "URL thiếu ?session=");
@@ -347,7 +338,6 @@
       modeBanner.classList.remove("show");
     }
 
-    // 3. Xử lý cảm ứng đa điểm cho Joystick
     let activePointerId = null;
 
     joyBase.addEventListener("pointerdown", (e) => {
@@ -397,15 +387,13 @@
 
       joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
 
-      // Chuẩn hóa về [-1, 1] và áp dụng vùng chết (Deadzone)
       let rawX = dx / MAX_RADIUS;
-      let rawY = -dy / MAX_RADIUS; // Kéo lên trên = tiến (+)
+      let rawY = -dy / MAX_RADIUS;
 
       normX = Math.abs(rawX) < DEADZONE ? 0 : rawX;
       normY = Math.abs(rawY) < DEADZONE ? 0 : rawY;
     }
 
-    // 4. Vòng lặp gửi vận tốc cố định 20 Hz (50ms)
     function sendVelocityNow(v, w) {
       document.getElementById("valV").textContent = `${v.toFixed(2)} m/s`;
       document.getElementById("valW").textContent = `${w.toFixed(2)} rad/s`;
@@ -423,11 +411,10 @@
       const vMax = parseFloat(maxVSlider.value);
       const wMax = parseFloat(maxWSlider.value);
       const v = normY * vMax;
-      const w = -normX * wMax; // Kéo sang trái (normX < 0) => quay trái (w > 0)
+      const w = -normX * wMax;
       sendVelocityNow(v, w);
     }, 50);
 
-    // Nút Dừng khẩn cấp STOP
     document.getElementById("btnEstop").addEventListener("click", () => {
       releaseStick();
       if (navigator.vibrate) navigator.vibrate([40, 30, 40]);
