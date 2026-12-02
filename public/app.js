@@ -185,8 +185,7 @@ function resetAllCharts() {
 // ==========================================
 function appendLog(msg) {
   const box = document.getElementById("serialConsole");
-  box.textContent += `
-${msg}`;
+  box.textContent += "\n" + msg;
   box.scrollTop = box.scrollHeight;
 }
 
@@ -236,8 +235,7 @@ async function readSerialLoop() {
       if (done) break;
       if (value) {
         lineBuffer += value;
-        const lines = lineBuffer.split("
-");
+        const lines = lineBuffer.split("\n");
         lineBuffer = lines.pop(); // Giữ lại phần chưa kết thúc dòng
         for (const rawLine of lines) {
           parseTelemetryLine(rawLine.trim());
@@ -270,8 +268,7 @@ function parseTelemetryLine(line) {
 }
 
 async function sendSerialCommand(payloadObj) {
-  const jsonStr = JSON.stringify(payloadObj) + "
-";
+  const jsonStr = JSON.stringify(payloadObj) + "\n";
   appendLog(`[TX] ${jsonStr.trim()}`);
 
   if (!serialPort || !serialPort.writable) return;
@@ -357,50 +354,54 @@ function toggleSimulation() {
 // 5. KẾT NỐI WEBSOCKET NHẬN LỆNH TỪ ĐIỆN THOẠI
 // ==========================================
 function initPhoneWebSocket() {
-  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const wsUrl = `${proto}//${window.location.host}/ws?session=${encodeURIComponent(sessionId)}&role=pc`;
-  relaySocket = new WebSocket(wsUrl);
+  try {
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${proto}//${window.location.host}/ws?session=${encodeURIComponent(sessionId)}&role=pc`;
+    relaySocket = new WebSocket(wsUrl);
 
-  const statusText = document.getElementById("qrStatusText");
-  const joyBadge = document.getElementById("joystickDataBadge");
+    const statusText = document.getElementById("qrStatusText");
+    const joyBadge = document.getElementById("joystickDataBadge");
 
-  relaySocket.onmessage = (event) => {
-    try {
-      const msg = JSON.parse(event.data);
+    relaySocket.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
 
-      if (msg.type === "status") {
-        if (msg.phoneConnected) {
-          statusText.textContent = "Điện thoại đã kết nối sẵn sàng!";
-          statusText.style.color = "#059669";
-        } else {
-          statusText.textContent = "Đang chờ điện thoại quét mã...";
-          statusText.style.color = "";
-          joyBadge.textContent = "Chưa có dữ liệu Joystick";
+        if (msg.type === "status") {
+          if (msg.phoneConnected) {
+            statusText.textContent = "Điện thoại đã kết nối sẵn sàng!";
+            statusText.style.color = "#059669";
+          } else {
+            statusText.textContent = "Đang chờ điện thoại quét mã...";
+            statusText.style.color = "";
+            joyBadge.textContent = "Chưa có dữ liệu Joystick";
+          }
         }
-      }
 
-      if (msg.type === "joy") {
-        joyBadge.textContent = `v: ${msg.v.toFixed(2)} m/s | w: ${msg.w.toFixed(2)} rad/s`;
+        if (msg.type === "joy") {
+          joyBadge.textContent = `v: ${msg.v.toFixed(2)} m/s | w: ${msg.w.toFixed(2)} rad/s`;
 
-        // Chỉ gửi lệnh lái xuống vi điều khiển khi đang ở tab Thủ công (MANUAL)
-        if (currentMode === "MANUAL") {
-          sendSerialCommand({
-            mode: "MANUAL",
-            v: msg.v,
-            w: msg.w
-          });
+          // Chỉ gửi lệnh lái xuống vi điều khiển khi đang ở tab Thủ công (MANUAL)
+          if (currentMode === "MANUAL") {
+            sendSerialCommand({
+              mode: "MANUAL",
+              v: msg.v,
+              w: msg.w
+            });
+          }
         }
-      }
 
-      if (msg.type === "estop") {
-        sendSerialCommand({ cmd: "STOP" });
-      }
-    } catch (_) {}
-  };
+        if (msg.type === "estop") {
+          sendSerialCommand({ cmd: "STOP" });
+        }
+      } catch (_) {}
+    };
 
-  relaySocket.onclose = () => {
-    setTimeout(initPhoneWebSocket, 2000);
-  };
+    relaySocket.onclose = () => {
+      setTimeout(initPhoneWebSocket, 2000);
+    };
+  } catch (err) {
+    appendLog(`[WARN] WebSocket chưa sẵn sàng: ${err.message}`);
+  }
 }
 
 // ==========================================
@@ -414,11 +415,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // Tạo QR code trỏ tới trang joystick kèm mã phiên
   document.getElementById("sessionCodeText").textContent = sessionId;
   const joystickUrl = `${window.location.origin}/joystick.html?session=${sessionId}`;
-  new QRCode(document.getElementById("qrcodeBox"), {
-    text: joystickUrl,
-    width: 140,
-    height: 140
-  });
+  if (typeof QRCode !== "undefined") {
+    new QRCode(document.getElementById("qrcodeBox"), {
+      text: joystickUrl,
+      width: 140,
+      height: 140
+    });
+  }
 
   // Chuyển Tab Trang chủ / Cài đặt
   document.querySelectorAll(".tab-btn").forEach(btn => {
