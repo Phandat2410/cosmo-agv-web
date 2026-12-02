@@ -21,13 +21,11 @@ export default {
         return new Response("Vai trò kết nối không hợp lệ", { status: 400 });
       }
 
-      // Mỗi mã phiên ánh xạ tới đúng 1 Durable Object duy nhất
       const roomId = env.SESSION_RELAY.idFromName(session);
       const roomStub = env.SESSION_RELAY.get(roomId);
       return roomStub.fetch(request);
     }
 
-    // Các request HTTP còn lại trả về giao diện tĩnh trong thư mục public/
     return env.ASSETS.fetch(request);
   }
 };
@@ -40,12 +38,10 @@ export class SessionRelay extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
-    // Chấp nhận kết nối kèm thẻ phân loại ("pc" hoặc "phone")
     this.ctx.acceptWebSocket(server, [role]);
 
     if (role === "phone") {
       const phones = this.ctx.getWebSockets("phone");
-      // Khóa phiên: chỉ cho phép 1 điện thoại điều khiển tại một thời điểm
       if (phones.length > 1) {
         server.send(JSON.stringify({
           type: "error",
@@ -54,21 +50,16 @@ export class SessionRelay extends DurableObject {
         server.close(4002, "Session locked");
         return new Response(null, { status: 101, webSocket: client });
       }
-
-      // Báo cho PC biết điện thoại đã quét mã thành công
       this.broadcastToRole("pc", { type: "status", phoneConnected: true });
     }
 
     if (role === "pc") {
-      // Nếu mở tab PC mới trùng mã phiên thì đóng tab cũ
       const pcs = this.ctx.getWebSockets("pc");
       for (const oldPc of pcs) {
         if (oldPc !== server) {
           try { oldPc.close(4001, "Replaced by new PC session"); } catch (_) {}
         }
       }
-
-      // Gửi trạng thái hiện tại của điện thoại cho PC
       const hasPhone = this.ctx.getWebSockets("phone").length > 0;
       server.send(JSON.stringify({ type: "status", phoneConnected: hasPhone }));
     }
@@ -79,12 +70,10 @@ export class SessionRelay extends DurableObject {
   async webSocketMessage(ws, message) {
     const tags = this.ctx.getTags(ws);
     if (tags.includes("phone")) {
-      // Chuyển tiếp tọa độ Joystick / ESTOP từ điện thoại sang PC
       for (const pc of this.ctx.getWebSockets("pc")) {
         try { pc.send(message); } catch (_) {}
       }
     } else if (tags.includes("pc")) {
-      // Chuyển tiếp trạng thái chế độ (AUTO/MANUAL) từ PC sang điện thoại
       for (const phone of this.ctx.getWebSockets("phone")) {
         try { phone.send(message); } catch (_) {}
       }
@@ -102,7 +91,6 @@ export class SessionRelay extends DurableObject {
   handleDisconnect(ws) {
     const tags = this.ctx.getTags(ws);
     if (tags.includes("phone")) {
-      // An toàn: ngắt kết nối điện thoại là gửi ngay lệnh dừng v=0, w=0 cho PC
       this.broadcastToRole("pc", { type: "joy", v: 0, w: 0 });
       this.broadcastToRole("pc", { type: "status", phoneConnected: false });
     }
