@@ -18,17 +18,17 @@
         <span>COSMO AGV</span>
       </div>
       <nav class="nav-tabs">
-        <button class="tab-btn active" data-target="view-home">Trang chủ</button>
-        <button class="tab-btn" data-target="view-settings">Cài đặt</button>
+        <button type="button" class="tab-btn active" data-target="view-home">Trang chủ</button>
+        <button type="button" class="tab-btn" data-target="view-settings">Cài đặt</button>
       </nav>
     </div>
 
     <div class="nav-right">
       <span class="com-badge" id="comStatusBadge">Chưa kết nối COM</span>
       <div class="action-group">
-        <button class="btn btn-start" id="btnStart">START</button>
-        <button class="btn btn-stop" id="btnStop">STOP</button>
-        <button class="btn btn-reset" id="btnReset">RESET</button>
+        <button type="button" class="btn btn-start" id="btnStart">START</button>
+        <button type="button" class="btn btn-stop" id="btnStop">STOP</button>
+        <button type="button" class="btn btn-reset" id="btnReset">RESET</button>
       </div>
     </div>
   </header>
@@ -101,20 +101,20 @@
             <option value="460800">460800 bps</option>
             <option value="921600">921600 bps</option>
           </select>
-          <button class="btn btn-primary" id="btnConnectSerial">Kết nối</button>
+          <button type="button" class="btn btn-primary" id="btnConnectSerial">Kết nối</button>
         </div>
 
         <div class="divider"></div>
 
         <div class="form-row">
           <span>Kiểm thử giao diện không cần mạch:</span>
-          <button class="btn btn-outline" id="btnToggleSim">Chạy mô phỏng quỹ đạo</button>
+          <button type="button" class="btn btn-outline" id="btnToggleSim">Chạy mô phỏng quỹ đạo</button>
         </div>
 
         <div class="serial-console-wrap">
           <div class="console-header">
             <span>Nhật ký UART (PC ↔ MCU)</span>
-            <button class="btn-link" id="btnClearLog">Xóa log</button>
+            <button type="button" class="btn-link" id="btnClearLog">Xóa log</button>
           </div>
           <pre id="serialConsole" class="serial-console">Sẵn sàng kết nối cổng nối tiếp...</pre>
         </div>
@@ -124,8 +124,8 @@
       <section class="card settings-card">
         <h3>Chế độ điều khiển</h3>
         <div class="mode-switch">
-          <button class="mode-btn active" data-mode="MANUAL">Thủ công</button>
-          <button class="mode-btn" data-mode="AUTO">Tự động</button>
+          <button type="button" class="mode-btn active" data-mode="MANUAL">Thủ công</button>
+          <button type="button" class="mode-btn" data-mode="AUTO">Tự động</button>
         </div>
 
         <!-- Panel Thủ công (QR Joystick) -->
@@ -144,8 +144,8 @@
         <div id="panel-auto" class="mode-panel">
           <label class="field-label">Bám quỹ đạo</label>
           <div class="traj-switch">
-            <button class="traj-btn active" data-traj="CIRCLE">Vòng tròn</button>
-            <button class="traj-btn" data-traj="FIGURE8">SỐ 8</button>
+            <button type="button" class="traj-btn active" data-traj="CIRCLE">Vòng tròn</button>
+            <button type="button" class="traj-btn" data-traj="FIGURE8">SỐ 8</button>
           </div>
 
           <div class="form-group">
@@ -158,7 +158,7 @@
             <input type="number" id="inputRefVel" class="input-control" value="0.06" min="0.01" max="1.0" step="0.01" />
           </div>
 
-          <button class="btn btn-primary full-width" id="btnSendTrajectory">Gửi cấu hình xuống AGV</button>
+          <button type="button" class="btn btn-primary full-width" id="btnSendTrajectory">Gửi cấu hình xuống AGV</button>
         </div>
       </section>
     </div>
