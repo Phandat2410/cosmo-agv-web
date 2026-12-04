@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {detectGrid,snapGrid,project} from '../public/core/grid.js';
+test('synthetic 50cm tile lattice estimates spacing and rejects flat image',()=>{const w=320,h=180,a=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)a[y*w+x]=((x-9+320)%32===0||(y-13+320)%32===0)?70:150;const g=detectGrid(a,w,h);assert(g);assert(Math.abs(g.x.spacing-32)<2);assert(Math.abs(g.y.spacing-32)<2);assert.equal(detectGrid(new Uint8Array(w*h).fill(100),w,h),null);});
+test('start snaps to nearest fixed 50cm intersection, including negatives',()=>{assert.deepEqual(snapGrid({x:73,y:-87}),{x:50,y:-100});assert.deepEqual(snapGrid({x:127,y:22}),{x:150,y:0});});
+test('homogeneous projection rejects singular denominator',()=>{assert.equal(project([1,0,0,0,1,0,0,0,0],2,3),null);assert.deepEqual(project([2,0,1,0,3,-1,0,0,1],2,3),{x:5,y:8});});
