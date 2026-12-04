@@ -1,0 +1,190 @@
+
+> cosmo-agv-web@2.2.2 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: START requires fresh firmware status
+ok 1 - START requires fresh firmware status
+  ---
+  duration_ms: 1.256863
+  type: 'test'
+  ...
+# Subtest: STOP blocks joystick and delayed ACK
+ok 2 - STOP blocks joystick and delayed ACK
+  ---
+  duration_ms: 0.740678
+  type: 'test'
+  ...
+# Subtest: manual requires neutral before motion; watchdog expires
+ok 3 - manual requires neutral before motion; watchdog expires
+  ---
+  duration_ms: 0.455666
+  type: 'test'
+  ...
+# Subtest: E-stop persists across reconnect; reset needs release
+ok 4 - E-stop persists across reconnect; reset needs release
+  ---
+  duration_ms: 0.229828
+  type: 'test'
+  ...
+# Subtest: ACK timeout and stale status
+ok 5 - ACK timeout and stale status
+  ---
+  duration_ms: 0.154044
+  type: 'test'
+  ...
+# Subtest: CSV rejects blanks and Infinity
+ok 6 - CSV rejects blanks and Infinity
+  ---
+  duration_ms: 0.272934
+  type: 'test'
+  ...
+# Subtest: role isolation and range checks
+ok 7 - role isolation and range checks
+  ---
+  duration_ms: 0.199561
+  type: 'test'
+  ...
+# Subtest: STOP discards queued movement and START
+ok 8 - STOP discards queued movement and START
+  ---
+  duration_ms: 1.591901
+  type: 'test'
+  ...
+# Subtest: synthetic 50cm tile lattice estimates spacing and rejects flat image
+ok 9 - synthetic 50cm tile lattice estimates spacing and rejects flat image
+  ---
+  duration_ms: 749.149219
+  type: 'test'
+  ...
+# Subtest: start snaps to nearest fixed 50cm intersection, including negatives
+ok 10 - start snaps to nearest fixed 50cm intersection, including negatives
+  ---
+  duration_ms: 1.813817
+  type: 'test'
+  ...
+# Subtest: homogeneous projection rejects singular denominator
+ok 11 - homogeneous projection rejects singular denominator
+  ---
+  duration_ms: 0.258849
+  type: 'test'
+  ...
+# Subtest: center nearest tile intersection becomes exact zero and 16:9 view is symmetric
+ok 12 - center nearest tile intersection becomes exact zero and 16:9 view is symmetric
+  ---
+  duration_ms: 0.643585
+  type: 'test'
+  ...
+# Subtest: rotated camera grid is detected and preview click maps back to raw marker
+ok 13 - rotated camera grid is detected and preview click maps back to raw marker
+  ---
+  duration_ms: 480.14095
+  type: 'test'
+  ...
+# Subtest: home and index explicitly serve deployed HTML
+ok 14 - home and index explicitly serve deployed HTML
+  ---
+  duration_ms: 35.966121
+  type: 'test'
+  ...
+# Subtest: all local CSS JS modules and joystick HTML exist
+ok 15 - all local CSS JS modules and joystick HTML exist
+  ---
+  duration_ms: 5.219486
+  type: 'test'
+  ...
+# Subtest: joystick route preserves session query
+ok 16 - joystick route preserves session query
+  ---
+  duration_ms: 5.1558
+  type: 'test'
+  ...
+# Subtest: missing asset stays 404; disabled remote camera stays 410
+ok 17 - missing asset stays 404; disabled remote camera stays 410
+  ---
+  duration_ms: 1.074305
+  type: 'test'
+  ...
+# Subtest: missing home or binding is reported as deployment error
+ok 18 - missing home or binding is reported as deployment error
+  ---
+  duration_ms: 1.602738
+  type: 'test'
+  ...
+# Subtest: WebSocket path still enforces upgrade, origin, role and session
+ok 19 - WebSocket path still enforces upgrade, origin, role and session
+  ---
+  duration_ms: 1.176772
+  type: 'test'
+  ...
+# Subtest: Wrangler configuration matches route assumptions and paths
+ok 20 - Wrangler configuration matches route assumptions and paths
+  ---
+  duration_ms: 4.408968
+  type: 'test'
+  ...
+# Subtest: locked point follows translated textured patch
+ok 21 - locked point follows translated textured patch
+  ---
+  duration_ms: 16.93694
+  type: 'test'
+  ...
+# Subtest: fast displacement outside original local window falls back to full-frame search
+ok 22 - fast displacement outside original local window falls back to full-frame search
+  ---
+  duration_ms: 11.991738
+  type: 'test'
+  ...
+# Subtest: reject flat or edge patch
+ok 23 - reject flat or edge patch
+  ---
+  duration_ms: 0.462169
+  type: 'test'
+  ...
+# Subtest: occlusion then two fresh matching frames reacquire without new lock
+ok 24 - occlusion then two fresh matching frames reacquire without new lock
+  ---
+  duration_ms: 39.247406
+  type: 'test'
+  ...
+# Subtest: reacquisition rejects duplicate matches
+ok 25 - reacquisition rejects duplicate matches
+  ---
+  duration_ms: 44.283481
+  type: 'test'
+  ...
+# Subtest: rotated marker can be recovered from stored appearance
+ok 26 - rotated marker can be recovered from stored appearance
+  ---
+  duration_ms: 32.032736
+  type: 'test'
+  ...
+# Subtest: reference and pose start at selected origin without changing velocity
+ok 27 - reference and pose start at selected origin without changing velocity
+  ---
+  duration_ms: 1.382919
+  type: 'test'
+  ...
+# Subtest: circle and figure-eight start at fixed grid origin without a radial connector
+ok 28 - circle and figure-eight start at fixed grid origin without a radial connector
+  ---
+  duration_ms: 0.824451
+  type: 'test'
+  ...
+# Subtest: template acquired on clicked frame follows marker before user confirmation
+ok 29 - template acquired on clicked frame follows marker before user confirmation
+  ---
+  duration_ms: 3.841673
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1387.056063
+
+Additional checks: node --check on app, core and src modules passed. Wrangler config, safety, serial, protocol, Worker and joystick unchanged. No browser/webcam/COM or live Cloudflare tests in this release.
