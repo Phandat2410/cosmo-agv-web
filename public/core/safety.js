@@ -1,0 +1,15 @@
+export class Safety {
+  constructor(now = () => performance.now()) { this.now = now; this.state = 'DISCONNECTED'; this.mode = 'MANUAL'; this.pending = null; this.seq = 0; this.lastJoy = -Infinity; this.lastStatus = -Infinity; this.neutral = false; this.estop = false; this.lease = null; }
+  connect() { this.pending = null; this.state = this.estop ? 'E_STOP' : 'WAIT_STATUS'; this.lastStatus = -Infinity; this.neutral = false; }
+  disconnect() { this.pending = null; this.state = this.estop ? 'E_STOP' : 'DISCONNECTED'; this.neutral = false; }
+  get running() { return this.state === 'RUNNING_MANUAL' || this.state === 'RUNNING_AUTO'; }
+  get fresh() { return this.now() - this.lastStatus <= 1000; }
+  status(m) { if (!['READY','STOPPED','RUNNING_MANUAL','RUNNING_AUTO','FAULT','E_STOP'].includes(m.state)) return false; this.lastStatus = this.now(); if (m.state === 'E_STOP') { this.estop = true; if(this.pending?.cmd!=='RESET')this.lock('E_STOP'); } else if (m.state === 'FAULT') {if(this.pending?.cmd!=='RESET')this.lock('FAULT');} else if (this.state === 'WAIT_STATUS' && ['READY','STOPPED'].includes(m.state)) this.state = m.state; else if (this.running && m.state !== this.state) this.lock('FAULT'); return true; }
+  request(cmd) { if (cmd === 'START' && (!this.fresh || this.estop || !['READY','STOPPED'].includes(this.state) || this.pending)) return null; if (cmd === 'RESET' && (!this.fresh || this.running || this.pending || !['READY','STOPPED','FAULT','E_STOP'].includes(this.state))) return null; if (!['START','RESET'].includes(cmd)) return null; this.pending = {cmd,seq:++this.seq,at:this.now()}; this.state = cmd+'_PENDING'; return {cmd,seq:this.seq,mode:this.mode}; }
+  ack(m) { const p=this.pending; if (!p || m.seq!==p.seq || m.cmd!==p.cmd) return false; this.pending=null; const expected=p.cmd==='START'?'RUNNING_'+this.mode:'READY'; if (m.success!==true || m.state!==expected || (p.cmd==='RESET' && this.estop && m.estopReleased!==true)) { this.lock(this.estop?'E_STOP':'FAULT'); return false; } this.estop=false; this.state=expected; this.lastStatus=this.now(); this.lastJoy=this.now(); this.neutral=false; return true; }
+  lock(state='STOP_REQUESTED') { this.pending=null; this.neutral=false; if(state==='E_STOP') this.estop=true; this.state=this.estop?'E_STOP':state; }
+  stopped(m) { if(this.state==='STOP_REQUESTED' && m.state==='STOPPED') this.state='STOPPED'; }
+  joy(m) { if(this.state!=='RUNNING_MANUAL' || !this.fresh || !validJoy(m)) return null; this.lastJoy=this.now(); if(!m.active) {this.neutral=true; return {mode:'MANUAL',v:0,w:0};} if(!this.neutral) return null; return {mode:'MANUAL',v:m.v,w:m.w}; }
+  timeout() { return (this.pending && this.now()-this.pending.at>1500) || (this.running && (!this.fresh || (this.mode==='MANUAL' && this.now()-this.lastJoy>250))); }
+}
+export function validJoy(m) {return typeof m.active==='boolean' && Number.isFinite(m.v) && Number.isFinite(m.w) && Math.abs(m.v)<=0.5 && Math.abs(m.w)<=1.5 && (m.active || (m.v===0 && m.w===0));}
