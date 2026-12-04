@@ -1,0 +1,5 @@
+// Centimetres, radians. These are display/reference generators, NOT a motor controller.
+function rotate(p,h){const c=Math.cos(h),s=Math.sin(h);return {x:c*p.x-s*p.y,y:s*p.x+c*p.y};}
+export function referencePoint(kind,origin,phase,{radius=80,a=100,b=50,heading=0,direction=1}={}){if(!['circle','eight'].includes(kind)||![origin.x,origin.y,phase,radius,a,b,heading].every(Number.isFinite)||radius<=0||a<=0||b<=0||![-1,1].includes(direction))throw Error('Invalid path');const t=phase*direction;let p;if(kind==='circle'){p={x:radius*Math.sin(t),y:direction*radius*(1-Math.cos(t))};if(direction<0)p.x=-p.x;}else{p=rotate({x:a*Math.sin(t),y:b*Math.sin(2*t)},-Math.atan2(2*b,a)+(direction<0?Math.PI:0));}p=rotate(p,heading);return {x:origin.x+p.x,y:origin.y+p.y};}
+export function referencePath(kind,origin,options={},n=360){return Array.from({length:n+1},(_,i)=>referencePoint(kind,origin,2*Math.PI*i/n,options));}
+export function startAligned(marker,origin,toleranceCm=5){return !!marker&&!!origin&&[marker.x,marker.y,origin.x,origin.y,toleranceCm].every(Number.isFinite)&&toleranceCm>0&&Math.hypot(marker.x-origin.x,marker.y-origin.y)<=toleranceCm;}
