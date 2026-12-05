@@ -1,0 +1,245 @@
+
+> cosmo-agv-web@2.2.3 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: START requires fresh firmware status
+ok 1 - START requires fresh firmware status
+  ---
+  duration_ms: 1.865554
+  type: 'test'
+  ...
+# Subtest: STOP blocks joystick and delayed ACK
+ok 2 - STOP blocks joystick and delayed ACK
+  ---
+  duration_ms: 0.598994
+  type: 'test'
+  ...
+# Subtest: manual requires neutral before motion; watchdog expires
+ok 3 - manual requires neutral before motion; watchdog expires
+  ---
+  duration_ms: 0.535119
+  type: 'test'
+  ...
+# Subtest: E-stop persists across reconnect; reset needs release
+ok 4 - E-stop persists across reconnect; reset needs release
+  ---
+  duration_ms: 0.21924
+  type: 'test'
+  ...
+# Subtest: ACK timeout and stale status
+ok 5 - ACK timeout and stale status
+  ---
+  duration_ms: 0.219345
+  type: 'test'
+  ...
+# Subtest: CSV rejects blanks and Infinity
+ok 6 - CSV rejects blanks and Infinity
+  ---
+  duration_ms: 0.310244
+  type: 'test'
+  ...
+# Subtest: role isolation and range checks
+ok 7 - role isolation and range checks
+  ---
+  duration_ms: 0.384127
+  type: 'test'
+  ...
+# Subtest: STOP discards queued movement and START
+ok 8 - STOP discards queued movement and START
+  ---
+  duration_ms: 2.469616
+  type: 'test'
+  ...
+# Subtest: synthetic 50cm tile lattice estimates spacing and rejects flat image
+ok 9 - synthetic 50cm tile lattice estimates spacing and rejects flat image
+  ---
+  duration_ms: 672.306949
+  type: 'test'
+  ...
+# Subtest: start snaps to nearest fixed 50cm intersection, including negatives
+ok 10 - start snaps to nearest fixed 50cm intersection, including negatives
+  ---
+  duration_ms: 0.726624
+  type: 'test'
+  ...
+# Subtest: homogeneous projection rejects singular denominator
+ok 11 - homogeneous projection rejects singular denominator
+  ---
+  duration_ms: 0.279522
+  type: 'test'
+  ...
+# Subtest: center nearest tile intersection becomes exact zero and 16:9 view is symmetric
+ok 12 - center nearest tile intersection becomes exact zero and 16:9 view is symmetric
+  ---
+  duration_ms: 0.582114
+  type: 'test'
+  ...
+# Subtest: rotated camera grid is detected and preview click maps back to raw marker
+ok 13 - rotated camera grid is detected and preview click maps back to raw marker
+  ---
+  duration_ms: 381.09014
+  type: 'test'
+  ...
+# Subtest: custom tile size rebases center and scales all metric coordinates
+ok 14 - custom tile size rebases center and scales all metric coordinates
+  ---
+  duration_ms: 0.377139
+  type: 'test'
+  ...
+# Subtest: partially covered lattice is recovered from uncovered segments
+ok 15 - partially covered lattice is recovered from uncovered segments
+  ---
+  duration_ms: 559.045997
+  type: 'test'
+  ...
+# Subtest: full footprint includes partial edge cells and does not count padded 16:9 area
+ok 16 - full footprint includes partial edge cells and does not count padded 16:9 area
+  ---
+  duration_ms: 0.340392
+  type: 'test'
+  ...
+# Subtest: constant and floating-point noisy velocity keeps stable readable ticks
+ok 17 - constant and floating-point noisy velocity keeps stable readable ticks
+  ---
+  duration_ms: 5.70282
+  type: 'test'
+  ...
+# Subtest: vertical axis expands to include positive and negative measurement spikes
+ok 18 - vertical axis expands to include positive and negative measurement spikes
+  ---
+  duration_ms: 0.275217
+  type: 'test'
+  ...
+# Subtest: time domain grows then rolls forward with a sixty second window
+ok 19 - time domain grows then rolls forward with a sixty second window
+  ---
+  duration_ms: 2.865717
+  type: 'test'
+  ...
+# Subtest: long path retains initial center and tracking gaps while compacting history
+ok 20 - long path retains initial center and tracking gaps while compacting history
+  ---
+  duration_ms: 2.072272
+  type: 'test'
+  ...
+# Subtest: home and index explicitly serve deployed HTML
+ok 21 - home and index explicitly serve deployed HTML
+  ---
+  duration_ms: 50.559507
+  type: 'test'
+  ...
+# Subtest: all local CSS JS modules and joystick HTML exist
+ok 22 - all local CSS JS modules and joystick HTML exist
+  ---
+  duration_ms: 13.376644
+  type: 'test'
+  ...
+# Subtest: joystick route preserves session query
+ok 23 - joystick route preserves session query
+  ---
+  duration_ms: 2.125734
+  type: 'test'
+  ...
+# Subtest: missing asset stays 404; disabled remote camera stays 410
+ok 24 - missing asset stays 404; disabled remote camera stays 410
+  ---
+  duration_ms: 1.925068
+  type: 'test'
+  ...
+# Subtest: missing home or binding is reported as deployment error
+ok 25 - missing home or binding is reported as deployment error
+  ---
+  duration_ms: 2.069141
+  type: 'test'
+  ...
+# Subtest: WebSocket path still enforces upgrade, origin, role and session
+ok 26 - WebSocket path still enforces upgrade, origin, role and session
+  ---
+  duration_ms: 1.484692
+  type: 'test'
+  ...
+# Subtest: Wrangler configuration matches route assumptions and paths
+ok 27 - Wrangler configuration matches route assumptions and paths
+  ---
+  duration_ms: 6.344552
+  type: 'test'
+  ...
+# Subtest: locked point follows translated textured patch
+ok 28 - locked point follows translated textured patch
+  ---
+  duration_ms: 55.119408
+  type: 'test'
+  ...
+# Subtest: fast displacement outside original local window falls back to full-frame search
+ok 29 - fast displacement outside original local window falls back to full-frame search
+  ---
+  duration_ms: 31.207171
+  type: 'test'
+  ...
+# Subtest: reject flat or edge patch
+ok 30 - reject flat or edge patch
+  ---
+  duration_ms: 0.259748
+  type: 'test'
+  ...
+# Subtest: occlusion then two fresh matching frames reacquire without new lock
+ok 31 - occlusion then two fresh matching frames reacquire without new lock
+  ---
+  duration_ms: 80.173079
+  type: 'test'
+  ...
+# Subtest: reacquisition rejects duplicate matches
+ok 32 - reacquisition rejects duplicate matches
+  ---
+  duration_ms: 81.854255
+  type: 'test'
+  ...
+# Subtest: rotated marker can be recovered from stored appearance
+ok 33 - rotated marker can be recovered from stored appearance
+  ---
+  duration_ms: 65.590869
+  type: 'test'
+  ...
+# Subtest: reference and pose start at selected origin without changing velocity
+ok 34 - reference and pose start at selected origin without changing velocity
+  ---
+  duration_ms: 7.446052
+  type: 'test'
+  ...
+# Subtest: circle starts at center, travels radius then circles about the same center
+ok 35 - circle starts at center, travels radius then circles about the same center
+  ---
+  duration_ms: 2.623174
+  type: 'test'
+  ...
+# Subtest: figure eight starts and returns to center
+ok 36 - figure eight starts and returns to center
+  ---
+  duration_ms: 0.524841
+  type: 'test'
+  ...
+# Subtest: offline circle moves radially, stops and turns, then follows constant radius
+ok 37 - offline circle moves radially, stops and turns, then follows constant radius
+  ---
+  duration_ms: 0.70166
+  type: 'test'
+  ...
+# Subtest: template acquired on clicked frame follows marker before user confirmation
+ok 38 - template acquired on clicked frame follows marker before user confirmation
+  ---
+  duration_ms: 6.242803
+  type: 'test'
+  ...
+1..38
+# tests 38
+# suites 0
+# pass 38
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1711.461488
+
+Static checks: node --check on application, core and worker modules; all direct HTML IDs exist.
+Browser: Chromium launched, localhost blocked by administrator; CDN DNS unavailable. No live webcam, COM or Cloudflare test.
