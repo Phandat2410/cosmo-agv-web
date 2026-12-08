@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {timeDomain,valueDomain,formatTick,appendPathPoint} from '../public/core/plot.js';
+test('constant and floating-point noisy velocity keeps stable readable ticks',()=>{const a=valueDomain([.06,.06000000000000002,.05999999999999998]);const b=valueDomain([.06]);assert.deepEqual(a,b);assert(a.max-a.min>=.04);assert((a.max-a.min)/a.stepSize>=4);assert.equal(formatTick(.06000000000000002,.01),'0.06');});
+test('vertical axis expands to include positive and negative measurement spikes',()=>{const a=valueDomain([-3,12,0],2);assert(a.min<=-3&&a.max>=12);assert((a.max-a.min)/a.stepSize>=4);assert((a.max-a.min)/a.stepSize<=9);});
+test('time domain grows then rolls forward with a sixty second window',()=>{assert.deepEqual(timeDomain(0),{min:0,max:5,stepSize:1});assert(timeDomain(22).max>=22);const a=timeDomain(95);assert(a.min>0&&a.max>=95&&a.max-a.min===60);});
+
+test('long path retains initial center and tracking gaps while compacting history',()=>{const a=[];for(let i=0;i<300;i++)appendPathPoint(a,i===5?{x:null,y:null}:{x:i,y:0},60);assert.equal(a[0].x,0);assert.equal(a.at(-1).x,299);assert(a.length<=60);assert(a.some(p=>p.x===null));});
