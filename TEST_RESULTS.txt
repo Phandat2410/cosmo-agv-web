@@ -1,0 +1,256 @@
+TAP version 13
+# Subtest: START requires fresh firmware status
+ok 1 - START requires fresh firmware status
+  ---
+  duration_ms: 0.897459
+  type: 'test'
+  ...
+# Subtest: STOP blocks joystick and delayed ACK
+ok 2 - STOP blocks joystick and delayed ACK
+  ---
+  duration_ms: 0.273165
+  type: 'test'
+  ...
+# Subtest: manual requires neutral before motion; watchdog expires
+ok 3 - manual requires neutral before motion; watchdog expires
+  ---
+  duration_ms: 0.249419
+  type: 'test'
+  ...
+# Subtest: E-stop persists across reconnect; reset needs release
+ok 4 - E-stop persists across reconnect; reset needs release
+  ---
+  duration_ms: 0.132636
+  type: 'test'
+  ...
+# Subtest: ACK timeout and stale status
+ok 5 - ACK timeout and stale status
+  ---
+  duration_ms: 0.10163
+  type: 'test'
+  ...
+# Subtest: CSV rejects blanks and Infinity
+ok 6 - CSV rejects blanks and Infinity
+  ---
+  duration_ms: 0.230591
+  type: 'test'
+  ...
+# Subtest: role isolation and range checks
+ok 7 - role isolation and range checks
+  ---
+  duration_ms: 0.144824
+  type: 'test'
+  ...
+# Subtest: STOP discards queued movement and START
+ok 8 - STOP discards queued movement and START
+  ---
+  duration_ms: 1.010396
+  type: 'test'
+  ...
+# Subtest: synthetic 50cm tile lattice estimates spacing and rejects flat image
+ok 9 - synthetic 50cm tile lattice estimates spacing and rejects flat image
+  ---
+  duration_ms: 236.509495
+  type: 'test'
+  ...
+# Subtest: start snaps to nearest fixed 50cm intersection, including negatives
+ok 10 - start snaps to nearest fixed 50cm intersection, including negatives
+  ---
+  duration_ms: 0.738373
+  type: 'test'
+  ...
+# Subtest: homogeneous projection rejects singular denominator
+ok 11 - homogeneous projection rejects singular denominator
+  ---
+  duration_ms: 0.15523
+  type: 'test'
+  ...
+# Subtest: center nearest tile intersection becomes exact zero and 16:9 view is symmetric
+ok 12 - center nearest tile intersection becomes exact zero and 16:9 view is symmetric
+  ---
+  duration_ms: 0.724623
+  type: 'test'
+  ...
+# Subtest: rotated camera grid is detected and preview click maps back to raw marker
+ok 13 - rotated camera grid is detected and preview click maps back to raw marker
+  ---
+  duration_ms: 121.855346
+  type: 'test'
+  ...
+# Subtest: custom tile size rebases center and scales all metric coordinates
+ok 14 - custom tile size rebases center and scales all metric coordinates
+  ---
+  duration_ms: 0.716451
+  type: 'test'
+  ...
+# Subtest: partially covered lattice is recovered from uncovered segments
+ok 15 - partially covered lattice is recovered from uncovered segments
+  ---
+  duration_ms: 48.073262
+  type: 'test'
+  ...
+# Subtest: full footprint includes partial edge cells and does not count padded 16:9 area
+ok 16 - full footprint includes partial edge cells and does not count padded 16:9 area
+  ---
+  duration_ms: 0.359052
+  type: 'test'
+  ...
+# Subtest: faint grout lines with illumination gradient and clutter retain true tile pitch
+ok 17 - faint grout lines with illumination gradient and clutter retain true tile pitch
+  ---
+  duration_ms: 141.436
+  type: 'test'
+  ...
+# Subtest: inscribed rotated camera crop has no out-of-image corners
+ok 18 - inscribed rotated camera crop has no out-of-image corners
+  ---
+  duration_ms: 0.572107
+  type: 'test'
+  ...
+# Subtest: isolated edges without a two-dimensional periodic lattice are rejected
+ok 19 - isolated edges without a two-dimensional periodic lattice are rejected
+  ---
+  duration_ms: 48.967656
+  type: 'test'
+  ...
+# Subtest: constant and floating-point noisy velocity keeps stable readable ticks
+ok 20 - constant and floating-point noisy velocity keeps stable readable ticks
+  ---
+  duration_ms: 1.203953
+  type: 'test'
+  ...
+# Subtest: vertical axis expands to include positive and negative measurement spikes
+ok 21 - vertical axis expands to include positive and negative measurement spikes
+  ---
+  duration_ms: 0.137804
+  type: 'test'
+  ...
+# Subtest: time domain grows then rolls forward with a sixty second window
+ok 22 - time domain grows then rolls forward with a sixty second window
+  ---
+  duration_ms: 0.255348
+  type: 'test'
+  ...
+# Subtest: long path retains initial center and tracking gaps while compacting history
+ok 23 - long path retains initial center and tracking gaps while compacting history
+  ---
+  duration_ms: 0.390728
+  type: 'test'
+  ...
+# Subtest: home and index explicitly serve deployed HTML
+ok 24 - home and index explicitly serve deployed HTML
+  ---
+  duration_ms: 45.75501
+  type: 'test'
+  ...
+# Subtest: all local CSS JS modules and joystick HTML exist
+ok 25 - all local CSS JS modules and joystick HTML exist
+  ---
+  duration_ms: 5.516006
+  type: 'test'
+  ...
+# Subtest: joystick route preserves session query
+ok 26 - joystick route preserves session query
+  ---
+  duration_ms: 1.91812
+  type: 'test'
+  ...
+# Subtest: missing asset stays 404; disabled remote camera stays 410
+ok 27 - missing asset stays 404; disabled remote camera stays 410
+  ---
+  duration_ms: 1.581862
+  type: 'test'
+  ...
+# Subtest: missing home or binding is reported as deployment error
+ok 28 - missing home or binding is reported as deployment error
+  ---
+  duration_ms: 2.076674
+  type: 'test'
+  ...
+# Subtest: WebSocket path still enforces upgrade, origin, role and session
+ok 29 - WebSocket path still enforces upgrade, origin, role and session
+  ---
+  duration_ms: 1.200357
+  type: 'test'
+  ...
+# Subtest: Wrangler configuration matches route assumptions and paths
+ok 30 - Wrangler configuration matches route assumptions and paths
+  ---
+  duration_ms: 3.855408
+  type: 'test'
+  ...
+# Subtest: locked point follows translated textured patch
+ok 31 - locked point follows translated textured patch
+  ---
+  duration_ms: 12.801653
+  type: 'test'
+  ...
+# Subtest: fast displacement outside original local window falls back to full-frame search
+ok 32 - fast displacement outside original local window falls back to full-frame search
+  ---
+  duration_ms: 10.081186
+  type: 'test'
+  ...
+# Subtest: reject flat or edge patch
+ok 33 - reject flat or edge patch
+  ---
+  duration_ms: 0.26381
+  type: 'test'
+  ...
+# Subtest: occlusion then two fresh matching frames reacquire without new lock
+ok 34 - occlusion then two fresh matching frames reacquire without new lock
+  ---
+  duration_ms: 26.742832
+  type: 'test'
+  ...
+# Subtest: reacquisition rejects duplicate matches
+ok 35 - reacquisition rejects duplicate matches
+  ---
+  duration_ms: 33.755734
+  type: 'test'
+  ...
+# Subtest: rotated marker can be recovered from stored appearance
+ok 36 - rotated marker can be recovered from stored appearance
+  ---
+  duration_ms: 22.552429
+  type: 'test'
+  ...
+# Subtest: reference and pose start at selected origin without changing velocity
+ok 37 - reference and pose start at selected origin without changing velocity
+  ---
+  duration_ms: 0.778603
+  type: 'test'
+  ...
+# Subtest: circle starts at center, travels radius then circles about the same center
+ok 38 - circle starts at center, travels radius then circles about the same center
+  ---
+  duration_ms: 0.379072
+  type: 'test'
+  ...
+# Subtest: figure eight starts and returns to center
+ok 39 - figure eight starts and returns to center
+  ---
+  duration_ms: 0.41895
+  type: 'test'
+  ...
+# Subtest: offline circle moves radially, stops and turns, then follows constant radius
+ok 40 - offline circle moves radially, stops and turns, then follows constant radius
+  ---
+  duration_ms: 0.490486
+  type: 'test'
+  ...
+# Subtest: template acquired on clicked frame follows marker before user confirmation
+ok 41 - template acquired on clicked frame follows marker before user confirmation
+  ---
+  duration_ms: 2.20161
+  type: 'test'
+  ...
+1..41
+# tests 41
+# suites 0
+# pass 41
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 667.259123
